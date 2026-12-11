@@ -96,12 +96,73 @@ async function uploadToCatbox(filePath, fileName, targetUrl, userhash) {
   return text;
 }
 
+async function uploadToPomf(filePath, fileName) {
+  const blob = await openAsBlob(filePath, { type: 'video/mp4' });
+  const form = new FormData();
+  form.append('files[]', blob, fileName);
+  const res = await fetch('https://pomf.lain.la/upload.php', {
+    method: 'POST',
+    body: form,
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(150000),
+  });
+  const json = await res.json();
+  const url = json?.files?.[0]?.url;
+  if (!res.ok || !json?.success || !url) {
+    throw new Error(`Pomf upload failed (${res.status})`);
+  }
+  return url;
+}
+
+async function uploadToQuax(filePath, fileName) {
+  const blob = await openAsBlob(filePath, { type: 'video/mp4' });
+  const form = new FormData();
+  form.append('files[]', blob, fileName);
+  form.append('expiry', '-1');
+  const res = await fetch('https://qu.ax/upload.php', {
+    method: 'POST',
+    body: form,
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(150000),
+  });
+  const json = await res.json();
+  const url = json?.files?.[0]?.url;
+  if (!res.ok || !json?.success || !url) {
+    throw new Error(`Qu.ax upload failed (${res.status})`);
+  }
+  return url;
+}
+
+async function uploadWithFailover(filePath, fileName, relayListRaw, userhash) {
+  const relays = String(relayListRaw || '')
+    .split(/[\r\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const targets = [...relays, 'https://catbox.moe/user/api.php'];
+
+  for (const target of targets) {
+    try {
+      return await uploadToCatbox(filePath, fileName, target, userhash);
+    } catch (err) {
+      console.warn(`Catbox attempt (${target}) failed:`, err instanceof Error ? err.message : err);
+    }
+  }
+
+  try {
+    return await uploadToPomf(filePath, fileName);
+  } catch (err) {
+    console.warn('Pomf fallback failed:', err instanceof Error ? err.message : err);
+  }
+
+  return await uploadToQuax(filePath, fileName);
+}
+
 async function main() {
   const rawConfig = await fs.readFile('watchlist.json', 'utf8');
   const config = JSON.parse(rawConfig);
   const accounts = (config.accounts || []).filter((a) => a.autoRecord !== false);
   const maxSeconds = Math.max(60, Math.min(10800, Number(config.maxDurationMinutes || 45) * 60));
-  const uploadTarget = process.env.CATBOX_RELAY_URL || config.catboxRelayUrl || 'https://catbox.moe/user/api.php';
+  const uploadTarget = process.env.CATBOX_RELAY_URL || config.catboxRelayUrl || '';
   const userhash = process.env.CATBOX_USERHASH || config.catboxUserhash || '';
 
   let existingLinks = [];
@@ -134,8 +195,8 @@ async function main() {
       const stat = await fs.stat(tmpPath).catch(() => null);
       if (!stat || stat.size <= 1024) continue;
 
-      console.log(`Uploading ${fileName} (${stat.size} bytes) to Catbox...`);
-      const catboxUrl = await uploadToCatbox(tmpPath, fileName, uploadTarget, userhash);
+      console.log(`Uploading ${fileName} (${stat.size} bytes) with cloud failover...`);
+      const catboxUrl = await uploadWithFailover(tmpPath, fileName, uploadTarget, userhash);
       console.log(`Uploaded -> ${catboxUrl}`);
 
       existingLinks.unshift({
