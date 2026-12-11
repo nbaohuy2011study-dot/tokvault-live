@@ -1,0 +1,46 @@
+name: TikTok LIVE Tracker
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  track-and-upload-catbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Ensure FFmpeg is installed
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Check watchlist, record & upload directly to Catbox (no video stored in repo)
+        env:
+          CATBOX_RELAY_URL: ${{ secrets.CATBOX_RELAY_URL }}
+          CATBOX_USERHASH: ${{ secrets.CATBOX_USERHASH }}
+        run: node scripts/track-live.mjs
+
+      - name: Save only Catbox URL list (archive-links.json)
+        run: |
+          git config user.name "tokvault-bot"
+          git config user.email "tokvault-bot@users.noreply.github.com"
+          if [ -n "$(git status --porcelain archive-links.json)" ]; then
+            git add archive-links.json
+            git commit -m "Update Catbox archive links"
+            git push
+          else
+            echo "No new Catbox links to save."
+          fi
