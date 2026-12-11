@@ -1,19 +1,13 @@
 {
-  "updatedAt": "2026-12-11T10:42:28.556Z",
+  "updatedAt": "2026-12-11T12:50:55.818Z",
   "defaultQuality": "origin",
   "maxDurationMinutes": 45,
   "catboxRelayUrl": "",
   "catboxUserhash": "",
   "accounts": [
     {
-      "username": "phucphaphach2910",
-      "nickname": "Hoàng Phúc",
-      "autoRecord": true,
-      "preferredQuality": "origin"
-    },
-    {
-      "username": "lopdiutictoc",
-      "nickname": "LÊ THỊ BÍCH THÚY",
+      "username": "moibaynick",
+      "nickname": "𝙑𝙩𝙧𝙪𝙤𝙣𝙜𝙬𝙛👙👙",
       "autoRecord": true,
       "preferredQuality": "origin"
     }
